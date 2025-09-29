@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Five Girls Profiles</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-orange: #f97316; /* Tailwind orange-600 */
+            --accent-black: #000000;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--accent-black);
+            color: white;
+            min-height: 10vh;
+        }
+        .profile-card {
+            box-shadow: 0 4px 15px rgba(249, 115, 22, 0.4);
+            border: 2px solid var(--primary-orange);
+        }
+        .scroll-container::-webkit-scrollbar {
+            height: 8px;
+        }
+        .scroll-container::-webkit-scrollbar-thumb {
+            background-color: var(--primary-orange);
+            border-radius: 4px;
+        }
+        .scroll-container::-webkit-scrollbar-track {
+            background: #1a1a1a;
+        }
+        /* Custom scrollbar for media section */
+        .media-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .media-scroll::-webkit-scrollbar-thumb {
+            background-color: var(--primary-orange);
+            border-radius: 4px;
+        }
+        .media-scroll::-webkit-scrollbar-track {
+            background: #1a1a1a;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app-container" class="max-w-6xl mx-auto">
+        
+        <!-- Powered By Section -->
+        <div class="text-center mb-6 pt-4">
+            <!-- Link updated to iShowFahed Instagram -->
+            <a href="https://www.instagram.com/ishowfahed/" target="_blank" class="inline-flex items-center justify-center space-x-2 transition-opacity duration-200 hover:opacity-80">
+                <img src="https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759160893/j1t6msg40ajrzbywgoxz.png" 
+                     alt="Fahedox Logo" 
+                     class="h-8 w-8 rounded-full object-cover border border-gray-700 p-0.5"
+                     onerror="this.onerror=null; this.src='https://placehold.co/32x32/0a0a0a/f97316?text=F';"
+                >
+                <p class="text-sm font-semibold text-gray-400 uppercase tracking-widest">
+                    powered by <span class="text-orange-600">fahedox</span>
+                </p>
+            </a>
+        </div>
+        <!-- END Powered By Section -->
+
+        <!-- Header & Auth Status -->
+        <header class="text-center mb-10 pb-4 border-b border-orange-600">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-orange-600 tracking-wider">
+                PSCHOOL
+            </h1>
+            <p id="user-status" class="text-sm mt-2 text-gray-400">Loading user...</p>
+            <p id="sync-status" class="text-xs mt-1 text-red-400 font-medium">Global Profile Selection Sync Active</p>
+        </header>
+
+        <!-- Profile Selection / Navigation -->
+        <div id="profile-selection" class="flex flex-wrap justify-center gap-4 mb-10 scroll-container overflow-x-auto p-2 bg-gray-900 rounded-xl">
+            <!-- Buttons will be injected here -->
+            <div id="loading-spinner" class="text-orange-600 animate-spin border-4 border-orange-600 border-t-transparent rounded-full w-8 h-8"></div>
+        </div>
+
+        <!-- Main Profile Display -->
+        <div id="profile-display" class="profile-card p-6 md:p-10 rounded-2xl bg-gray-950 min-h-[500px]">
+            <h2 id="profile-name" class="text-3xl md:text-4xl font-bold text-orange-500 mb-4"></h2>
+            <p id="profile-bio" class="text-gray-300 mb-6 text-lg"></p>
+
+            <div id="profile-content" class="grid grid-cols-1 lg:grid-cols-3 gap-8 pt-6 border-t border-gray-800">
+
+                <!-- Photos Section (Col 1 & 2) -->
+                <div class="lg:col-span-2">
+                    <h3 class="text-2xl font-semibold text-orange-600 mb-4">Photos</h3>
+                    <div id="photos-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-4 media-scroll max-h-96 overflow-y-auto pr-2">
+                        <!-- Photos will be injected here -->
+                    </div>
+                </div>
+
+                <!-- Videos Section (Col 3) -->
+                <div class="lg:col-span-1">
+                    <h3 class="text-2xl font-semibold text-orange-600 mb-4">Videos</h3>
+                    <div id="videos-list" class="space-y-4 media-scroll max-h-96 overflow-y-auto pr-2">
+                        <!-- Videos will be injected here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase Imports -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Set Firebase logging level for debugging
+        setLogLevel('Debug');
+
+        // --- 🔑 FIREBASE CONFIGURATION & GLOBALS (CRITICAL FIX FOR AUTH) 🔑 ---
+        // Accessing global variables provided by the environment for robust initialization
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        // Use the global app ID or fallback to the current project ID
+        // Note: The appId must match the path used in your Firestore Security Rules.
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'girls-app-9d3f0'; 
+
+        let db, auth;
+        let userId = 'loading';
+        let unsubscribePrefs = () => {};
+        
+        // Public path constants
+        const PUBLIC_SELECTION_COLLECTION = 'profile_selection';
+
+        // --- DATA (Media is loaded directly from Cloudinary URLs) ---
+        const girlsData = [
+            { 
+                id: 1, 
+                name: "Hannah",
+                bio: "22 y/o 😋 peak gold 3 on val btw unedited selfies & cats & shtuff :3",
+                // Cloudinary Photos
+                photos: [
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759158851/p2cl0vywpxfryag4cyna.jpg",
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759158853/htcpdp10ndm2hf8pm6vg.jpg",
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759158854/wzkxlyyx46be8jfotd3c.jpg",
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759158855/sbfmoupdixjkrowza8pp.jpg",
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759158855/fsrlzmqfu8xcgpyqcpt1.jpg"
+                ], 
+                // Cloudinary Videos
+                videos: [
+                    "https://res.cloudinary.com/dsqqgp3ix/video/upload/v1759160130/zne8lomenp3mhgrb1wjr.mp4",
+                    "https://res.cloudinary.com/dsqqgp3ix/video/upload/v1759160127/o84ctjb3pwcpipsa11fn.mp4"
+                ] 
+            },
+            { 
+                id: 2, 
+                name: "Sweetie Fox", 
+                bio: "The energetic Sweetie Fox who loves music, gaming, and exploring new places.", 
+                photos: [ 
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759160721/b6lxdvih00wlvotwd1pr.jpg",
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759160723/xtbran7vxnyradlybhfg.jpg",
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759160724/gg1maelie3j8zyywyhxa.jpg",
+                    "https://res.cloudinary.com/dsqqgp3ix/image/upload/v1759160724/ezbnrvyp5jwkuj1qdirv.jpg"
+                ], 
+                videos: [ 
+                    "https://res.cloudinary.com/dsqqgp3ix/video/upload/v1759160811/uhu6o8thbb3rfviabcfp.mp4",
+                    "https://res.cloudinary.com/dsqqgp3ix/video/upload/v1759160841/zatn7fy8dugsv5cpkph5.mp4"
+                ]
+            },
+            { id: 3, name: "Chloe", 
+                bio: "Chloe is a talented musician, playing the guitar and writing evocative, soulful songs.",
+                photos: [
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Chloe+Photo+1", 
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Chloe+Photo+2", 
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Chloe+Photo+3"
+                ], 
+                videos: [
+                    "https://res.cloudinary.com/demo/video/upload/v1/elephants.mp4", // Demo video 1
+                    "https://res.cloudinary.com/demo/video/upload/v1/hiker.mp4"      // Demo video 2
+                ] 
+            },
+            { id: 4, name: "Zara", 
+                bio: "Zara is a dynamic entrepreneur, always seeking new ideas and innovating in sustainable fashion.",
+                photos: [
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Zara+Photo+1", 
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Zara+Photo+2", 
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Zara+Photo+3"
+                ], 
+                videos: [
+                    "https://res.cloudinary.com/demo/video/upload/v1/hiker.mp4",      // Demo video 1
+                    "https://res.cloudinary.com/demo/video/upload/v1/elephants.mp4" // Demo video 2
+                ]
+            },
+            { id: 5, name: "Bella", 
+                bio: "Bella is a dedicated volunteer and loves exploring ancient history and mythology.",
+                photos: [
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Bella+Photo+1", 
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Bella+Photo+2", 
+                    "https://placehold.co/400x300/1e1e1e/f97316?text=Bella+Photo+3"
+                ], 
+                videos: [
+                    "https://res.cloudinary.com/demo/video/upload/v1/elephants.mp4", // Demo video 1
+                    "https://res.cloudinary.com/demo/video/upload/v1/hiker.mp4"      // Demo video 2
+                ]
+            },
+        ];
+        // ------------------------------------------
+
+        let selectedGirlName = girlsData[0].name;
+
+        // --- DOM ELEMENTS ---
+        const userStatusEl = document.getElementById('user-status');
+        const selectionContainer = document.getElementById('profile-selection');
+        const profileNameEl = document.getElementById('profile-name');
+        const profileBioEl = document.getElementById('profile-bio');
+        const photosGrid = document.getElementById('photos-grid');
+        const videosList = document.getElementById('videos-list');
+        const loadingSpinner = document.getElementById('loading-spinner');
+
+        // --- FIRESTORE UTILITIES ---
+        
+        // Function to get the reference to the globally shared selection document
+        function getPublicSelectionDocRef() {
+            if (!db) return null;
+            // Public path: /artifacts/{appId}/public/data/profile_selection/current
+            return doc(db, 'artifacts', appId, 'public', 'data', PUBLIC_SELECTION_COLLECTION, 'current');
+        }
+
+        function listenToUserPreferences() {
+            unsubscribePrefs(); // Stop previous listener if it exists
+            const docRef = getPublicSelectionDocRef();
+            
+            // Check if the user is authenticated before starting the listener
+            if (!auth.currentUser || !docRef) {
+                return console.warn("Sync Listener Disabled: User is not authenticated or Firestore not ready.");
+            }
+
+            // Listen for changes in the public document (synced for everyone)
+            unsubscribePrefs = onSnapshot(docRef, (docSnap) => {
+                // Ensure auth is ready before processing the snapshot
+                if (!auth.currentUser) return; 
+
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    const savedName = data.selectedGirlName;
+                    if (savedName && savedName !== selectedGirlName) {
+                        selectedGirlName = savedName;
+                        renderProfile(savedName);
+                    }
+                } else {
+                    // No profile selected yet globally, save the default selection
+                    updateUserSelection(selectedGirlName, true);
+                }
+            }, (error) => {
+                console.error("Error listening to user preferences (Sync Error):", error);
+                // On persistent error, disable sync and fallback to local mode
+                document.getElementById('sync-status').textContent = 'Sync DISABLED: Firestore Connection Error.';
+                unsubscribePrefs(); // Stop listener on error
+            });
+        }
+        
+        async function updateUserSelection(name, initialSave = false) {
+            selectedGirlName = name; // Update local state immediately
+            renderProfile(name); // Re-render UI immediately
+
+            const docRef = getPublicSelectionDocRef();
+            
+            // CRITICAL CHECK: Only attempt to save if user is authenticated and db is initialized
+            if (!auth || !auth.currentUser || !docRef) { 
+                return console.warn("Sync Disabled: Selection not saved. User unauthenticated or Firestore not ready.");
+            }
+
+            try {
+                // Exponential backoff retry logic for saving to Firestore
+                const maxRetries = 3;
+                let delay = 1000;
+                for (let i = 0; i < maxRetries; i++) {
+                    try {
+                        // Save the selection to the public document
+                        await setDoc(docRef, { selectedGirlName: name, lastUpdated: new Date().toISOString() });
+                        return; // Success, exit function
+                    } catch (e) {
+                        if (i === maxRetries - 1) throw e; // Throw if last attempt failed
+                        // Silence logging retries to avoid console clutter
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2;
+                    }
+                }
+            } catch (error) {
+                console.error(`Failed to save selected girl (${name}) to public Firestore:`, error);
+                document.getElementById('sync-status').textContent = 'Sync DISABLED: Write Error.';
+                if (!initialSave) {
+                    console.log("Profile selection could not be saved persistently/publicly. Check Firestore security rules.");
+                }
+            }
+        }
+
+        // --- FIREBASE INITIALIZATION AND AUTHENTICATION ---
+
+        async function initFirebase() {
+            try {
+                // Initialize app with config from global variable
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                let user = null;
+
+                // CRITICAL FIX: Use the Canvas-provided custom token for robust sign-in
+                if (initialAuthToken) {
+                    try {
+                        const userCredential = await signInWithCustomToken(auth, initialAuthToken);
+                        user = userCredential.user;
+                        console.log("Signed in successfully with custom token.");
+                    } catch (e) {
+                        console.error("Custom token sign-in failed (This is expected if the token is old/expired). Falling back to anonymous sign-in.", e);
+                        // Fallback to anonymous sign-in if custom token fails
+                        const userCredential = await signInAnonymously(auth);
+                        user = userCredential.user;
+                    }
+                } else {
+                    // If no custom token is available (e.g., in a non-Canvas environment), use standard anonymous sign-in
+                    const userCredential = await signInAnonymously(auth);
+                    user = userCredential.user;
+                }
+                
+                if (user && user.uid) {
+                    userId = user.uid;
+                    userStatusEl.textContent = `User ID: ${userId.substring(0, 8)}...`;
+                    // Auth successful, proceed with Firestore sync
+                    document.getElementById('sync-status').textContent = 'Global Profile Selection Sync Active (Connected)';
+                    listenToUserPreferences(); 
+                } else {
+                    // Auth failed, use a local fallback ID and explicitly disable sync
+                    userId = 'Local-User-' + crypto.randomUUID().substring(0, 8);
+                    userStatusEl.textContent = `User ID: ${userId.substring(0, 8)}... (Local Only)`;
+                    document.getElementById('sync-status').textContent = 'Sync DISABLED: Auth Failed/API Key Error.';
+                }
+
+                // Always render buttons and profile, even if sync is disabled
+                renderSelectionButtons(); 
+                renderProfile(selectedGirlName);
+                loadingSpinner.classList.add('hidden');
+
+            } catch (error) {
+                console.error("Firebase initialization failed (critical error):", error);
+                // Last ditch effort fallback for complete initialization failure
+                userId = 'Fallback-Error-' + crypto.randomUUID().substring(0, 8);
+                userStatusEl.textContent = 'ERROR: Firebase failed to initialize.';
+                document.getElementById('sync-status').textContent = 'Sync DISABLED: Initialization Error.';
+                loadingSpinner.classList.add('hidden');
+                renderSelectionButtons(); 
+                renderProfile(selectedGirlName); 
+            }
+        }
+        
+        // --- UI RENDERING FUNCTIONS ---
+        
+        function renderSelectionButtons() {
+            selectionContainer.innerHTML = '';
+            girlsData.forEach(girl => {
+                const button = document.createElement('button');
+                button.textContent = girl.name;
+                button.className = `p-3 rounded-xl font-medium transition-all duration-200 shadow-lg whitespace-nowrap
+                                    ${girl.name === selectedGirlName 
+                                        ? 'bg-orange-600 text-black scale-105 ring-4 ring-orange-400' 
+                                        : 'bg-gray-700 text-white hover:bg-orange-500 hover:text-black'}`;
+                button.onclick = () => updateUserSelection(girl.name);
+                selectionContainer.appendChild(button);
+            });
+        }
+
+        function renderProfile(name) {
+            const profile = girlsData.find(g => g.name === name);
+            if (!profile) return;
+
+            profileNameEl.textContent = profile.name;
+            profileBioEl.textContent = profile.bio;
+            
+            // Re-render buttons to update active state
+            renderSelectionButtons();
+
+            // Render Photos
+            photosGrid.innerHTML = '';
+            profile.photos.forEach((photoUrl, index) => {
+                const imgContainer = document.createElement('div');
+                imgContainer.className = 'w-full aspect-square overflow-hidden rounded-lg';
+                // Note: Added a fallback onerror for image loading errors
+                imgContainer.innerHTML = `
+                    <img src="${photoUrl}" alt="${profile.name} Photo ${index + 1}" 
+                         onerror="this.onerror=null; this.src='https://placehold.co/400x300/1e1e1e/f97316?text=Image+Loading+Error';"
+                         class="w-full h-full object-cover transition-transform duration-300 hover:scale-105 cursor-pointer border border-orange-700">
+                `;
+                photosGrid.appendChild(imgContainer);
+            });
+
+            // Render Videos
+            videosList.innerHTML = '';
+            if (profile.videos.length === 0 || profile.videos.every(v => v.includes('PLACEHOLDER'))) {
+                 videosList.innerHTML = '<p class="text-gray-500 italic">No videos uploaded for this girl yet.</p>';
+            }
+            profile.videos.forEach((videoUrl, index) => {
+                // The video title now just uses the girl's name (e.g., "Hannah Video 1")
+                const videoTitle = `${profile.name} Video ${index + 1}`;
+                // Check for common video file extensions to use the <video> tag
+                const isVideo = videoUrl.includes('.mp4') || videoUrl.includes('.webm') || videoUrl.includes('video');
+
+                if (isVideo && !videoUrl.includes('PLACEHOLDER')) {
+                    // Display actual video element
+                    const videoEl = document.createElement('div');
+                    videoEl.className = 'w-full rounded-xl overflow-hidden bg-gray-800 border border-orange-700 aspect-video';
+                    videoEl.innerHTML = `
+                        <video controls preload="metadata" class="w-full h-full object-cover">
+                            <source src="${videoUrl}" type="video/mp4">
+                            Your browser does not support the video tag.
+                        </video>
+                        <p class="text-xs text-gray-400 mt-1 text-center">${videoTitle}</p>
+                    `;
+                    videosList.appendChild(videoEl);
+                } else {
+                    // Fallback for non-direct URLs or placeholders
+                    const videoEl = document.createElement('div');
+                    videoEl.className = 'w-full rounded-xl overflow-hidden bg-gray-800 border border-orange-700 aspect-video';
+                    videoEl.innerHTML = `
+                        <div class="h-full flex items-center justify-center text-center p-4 relative">
+                            <span class="text-orange-500 font-bold text-lg">${videoTitle}</span>
+                            <p class="absolute bottom-2 text-xs text-gray-400">Placeholder / Non-Direct Video Link</p>
+                        </div>
+                    `;
+                    videosList.appendChild(videoEl);
+                }
+            });
+        }
+
+        // --- START APPLICATION ---
+        window.onload = initFirebase;
+        
+    </script>
+</body>
+</html>
